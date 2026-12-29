@@ -1,0 +1,26 @@
+# The scripts with an empty package and a key that is made here and thrown away.
+name: test
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          set -euo pipefail
+          sudo apt-get update -qq && sudo apt-get install -y -qq apt-utils > /dev/null
+          mkdir -p /tmp/p/DEBIAN
+          printf 'Package: rattle-mpe\nVersion: 0.0.1\nArchitecture: amd64\nMaintainer: test <test@example.com>\nDescription: an empty package\n' > /tmp/p/DEBIAN/control
+          dpkg-deb --build --root-owner-group /tmp/p /tmp/rattle-mpe.deb
+          export GPG_PASSPHRASE=for-this-test
+          gpg --batch --pinentry-mode loopback --passphrase "$GPG_PASSPHRASE" --quick-generate-key "test <test@example.com>" ed25519 sign 1d
+          ./build-repo.sh /tmp/site test@example.com /tmp/rattle-mpe.deb
+          ./try-repo.sh /tmp/site rattle-mpe

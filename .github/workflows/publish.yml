@@ -1,0 +1,68 @@
+# Puts a release's packages in the repository. Started by hand on main, and the environment `apt`, which has the signing
+# key, asks its owner first.
+name: publish
+on:
+  workflow_dispatch:
+    inputs:
+      release:
+        description: The tag of a release of punnerud/rattle-mpe
+        required: true
+      sha256:
+        description: The sha256 of each .deb to publish, with a space between
+        required: true
+permissions:
+  contents: read
+concurrency: publish
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: apt
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Fetch the packages, and check them against the sums given
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE: ${{ inputs.release }}
+          SUMS: ${{ inputs.sha256 }}
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/debs"
+          gh release download "$RELEASE" --repo punnerud/rattle-mpe --pattern 'rattle-mpe*.deb' --dir "$RUNNER_TEMP/debs"
+          cd "$RUNNER_TEMP/debs"
+          diff <(sha256sum -- *.deb | cut -d' ' -f1 | sort) <(tr -s ' ' '\n' <<< "$SUMS" | sed '/^$/d' | sort)
+      - name: Sign
+        env:
+          APT_SIGNING_KEY: ${{ secrets.APT_SIGNING_KEY }}
+          GPG_PASSPHRASE: ${{ secrets.APT_SIGNING_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq && sudo apt-get install -y -qq apt-utils > /dev/null
+          export GNUPGHOME="$RUNNER_TEMP/gpg"; mkdir -m 700 "$GNUPGHOME"
+          gpg --batch --quiet --pinentry-mode loopback --passphrase-fd 3 --import 3<<< "$GPG_PASSPHRASE" <<< "$APT_SIGNING_KEY"
+          print() { gpg --batch --with-colons "$@" | awk -F: '$1 == "fpr" { print $10; exit }'; }
+          key=$(print --list-secret-keys)
+          # key.asc is what users were told to trust, so another key is refused.
+          [ "$key" = "$(print --show-keys key.asc)" ] || { echo "::error::the secret key isn't the one in key.asc"; exit 1; }
+          ./build-repo.sh "$RUNNER_TEMP/site" "$key" "$RUNNER_TEMP"/debs/*.deb
+          rm -rf "$GNUPGHOME"
+      - run: ./try-repo.sh "$RUNNER_TEMP/site" rattle-mpe
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: ${{ runner.temp }}/site
+  deploy:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4
