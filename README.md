@@ -19,3 +19,5 @@ The packages are built in public by the workflow `linux-deb` of rattle-mpe. [`pu
 them from a release, compares their sha256 with the sums that it's given, signs the index and installs the package once from the
 result. The signing key is a secret of the environment `apt`, and its owner approves each run.
 [`test`](.github/workflows/test.yml) tries the same scripts with an empty package and a key of its own.
+
+[`make-key.sh`](make-key.sh) made the key, and [`publish-linux.sh`](publish-linux.sh) starts all of this from a green run.

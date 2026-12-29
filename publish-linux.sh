@@ -1,0 +1,43 @@
+#!/bin/bash
+# publish-linux.sh RUN [--go]: publishes what the run RUN of rattle-mpe's workflow linux-deb made, for both ways to install:
+# the release with its files, install.sh on the web page, and the apt repository. Without --go it only checks, and says what
+# it would do. The order matters: install.sh names the release's archive, so the release comes first.
+set -euo pipefail
+run=${1:?usage: publish-linux.sh RUN [--go]} go=${2:-}
+MPE=punnerud/rattle-mpe SITE=punnerud/punnerud.github.io APT=punnerud/rattle-apt
+here=$(cd "$(dirname "$0")" && pwd)
+stop() { echo "stopped: $*" >&2; exit 1; }
+sum() { shasum -a 256 "$1" | cut -d ' ' -f 1; }
+[ -z "$go" ] || [ "$go" = --go ] || stop "$go?"
+
+read -r name result commit < <(gh run view "$run" -R $MPE --json name,conclusion,headSha --jq '"\(.name) \(if .conclusion == "" then "unfinished" else .conclusion end) \(.headSha)"')
+[ "$name" = linux-deb ] || stop "run $run is of $name"
+[ "$result" = success ] || stop "run $run isn't green: $result"
+out=$(mktemp -d); trap 'rm -rf "$out"' EXIT
+gh run download "$run" -R $MPE -n rattle-mpe-linux -D "$out/files"
+cd "$out/files"
+field() { sed -n "s/^$1 //p" BUILDINFO | head -1; }
+tag=$(field release) version=$(field version)
+[ -n "$tag" ] && [ -n "$version" ] || stop "BUILDINFO names no release"
+[ "$(field from_nothing)" = yes ] || stop "run $run took results from earlier runs. A release is built with from_nothing"
+for f in *.sha256; do shasum -a 256 -c "$f"; done
+archive=rattle-mpe-$version-x86_64-linux.tar.gz
+grep -q "tag=$tag sha256=$(sum "$archive")" install.sh || stop "install.sh doesn't name this archive"
+[ "$(gh api "repos/$MPE/compare/main...$commit" --jq .ahead_by)" = 0 ] || stop "commit $commit isn't in main"
+debs=$(for f in *.deb; do sum "$f"; done | tr '\n' ' ')
+[ -s "$here/key.asc" ] || stop "there is no key yet: ./make-key.sh"
+[ "$(gh secret list --env apt -R $APT --json name --jq length)" -ge 2 ] || stop "GitHub lacks the key: ./make-key.sh"
+gh api "repos/$APT/contents/key.asc" --jq .content | base64 --decode | cmp -s - "$here/key.asc" || stop "key.asc isn't pushed to $APT"
+echo "$tag, version $version, from $commit:"; ls -l | awk 'NR > 1 { print "  " $5, $9 }'
+[ "$go" = --go ] || { echo "All is ready. With --go this publishes the release, install.sh and the apt repository."; exit 0; }
+
+{ echo "Rattle MPE for x86-64 Linux with AVX2, a research preview. [How to install and use it](https://github.com/$MPE/blob/main/rattle/tools/release/LINUX.md)."
+  echo; echo "Built from nothing in [this run](https://github.com/$MPE/actions/runs/$run)."; } > "$out/notes.md"
+gh release create "$tag" -R $MPE --target "$commit" --title "Rattle MPE $version for Linux" --notes-file "$out/notes.md" --latest=false ./*
+gh repo clone $SITE "$out/site" -- --quiet --depth 1
+cp install.sh "$out/site/rattle-mpe/install.sh"
+git -C "$out/site" add rattle-mpe/install.sh
+git -C "$out/site" commit --quiet -m "rattle-mpe: install.sh for Linux, version $version"
+git -C "$out/site" push --quiet
+gh workflow run publish.yml -R $APT -f release="$tag" -f sha256="$debs"
+echo "The release and install.sh are out. The apt repository waits for your approval: https://github.com/$APT/actions"
