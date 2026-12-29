@@ -22,7 +22,12 @@ tag=$(field release) version=$(field version)
 [ "$(field from_nothing)" = yes ] || stop "run $run took results from earlier runs. A release is built with from_nothing"
 for f in *.sha256; do shasum -a 256 -c "$f"; done
 archive=rattle-mpe-$version-x86_64-linux.tar.gz
-grep -q "tag=$tag sha256=$(sum "$archive")" install.sh || stop "install.sh doesn't name this archive"
+proofs_archive=rattle-mpe-proofs-$version-x86_64-linux.tar.gz
+for f in "$archive" "$proofs_archive" "rattle-mpe_${version}_amd64.deb" "rattle-mpe-proofs_${version}_amd64.deb"; do
+  [ -s "$f" ] && [ -s "$f.sha256" ] || stop "run $run made no $f with its sha256"
+done
+grep -qF "tag=$tag sha256=$(sum "$archive") proofs_sha256=$(sum "$proofs_archive") ;;" install.sh ||
+  stop "install.sh doesn't name these two archives"
 [ "$(gh api "repos/$MPE/compare/main...$commit" --jq .ahead_by)" = 0 ] || stop "commit $commit isn't in main"
 debs=$(for f in *.deb; do sum "$f"; done | tr '\n' ' ')
 [ -s "$here/key.asc" ] || stop "there is no key yet: ./make-key.sh"

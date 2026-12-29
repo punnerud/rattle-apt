@@ -1,9 +1,18 @@
 #!/bin/bash
 # build-repo.sh OUT KEY DEB...: an apt repository in OUT with these packages, signed with the key KEY of gpg's keyring.
+# rattle-mpe-proofs depends on rattle-mpe of its own version, so that one has to be among them.
 # GPG_PASSPHRASE is the key's passphrase, if it has one.
 set -euo pipefail
 [ $# -ge 3 ] || { echo "usage: build-repo.sh OUT KEY DEB..." >&2; exit 2; }
 out=$1 key=$2; shift 2
+for deb in "$@"; do
+  [ "$(dpkg-deb --field "$deb" Package)" = rattle-mpe-proofs ] || continue
+  want=$(dpkg-deb --field "$deb" Version) found=
+  for other in "$@"; do
+    [ "$(dpkg-deb --field "$other" Package) $(dpkg-deb --field "$other" Version)" != "rattle-mpe $want" ] || found=yes
+  done
+  [ "$found" ] || { echo "$deb: no rattle-mpe $want goes with it" >&2; exit 1; }
+done
 rm -rf "$out"; mkdir -p "$out/dists/stable/main/binary-amd64"
 for deb in "$@"; do
   name=$(dpkg-deb --field "$deb" Package); architecture=$(dpkg-deb --field "$deb" Architecture)
