@@ -1,11 +1,10 @@
 # apt packages of Rattle MPE
 
-**Nothing is published here yet.** This will be the package repository for [Rattle MPE](https://github.com/punnerud/rattle-mpe)
-on Ubuntu and Debian, for x86-64 with AVX2. The packages are being tested first.
-
-When it opens, these lines will add it:
+The package repository for [Rattle MPE](https://github.com/punnerud/rattle-mpe) on Ubuntu and Debian, for x86-64 with AVX2.
+[Tried](.github/workflows/try-published.yml) every Monday on Ubuntu 22.04 and 24.04 and Debian 12.
 
 ```sh
+sudo install -d /etc/apt/keyrings
 curl -fsSL https://punnerud.github.io/rattle-apt/key.asc | sudo tee /etc/apt/keyrings/rattle-mpe.asc > /dev/null
 echo "deb [arch=amd64 signed-by=/etc/apt/keyrings/rattle-mpe.asc] https://punnerud.github.io/rattle-apt stable main" | sudo tee /etc/apt/sources.list.d/rattle-mpe.list
 sudo apt update && sudo apt install rattle-mpe
