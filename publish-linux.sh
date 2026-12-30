@@ -29,8 +29,17 @@ proofs_archive=rattle-mpe-proofs-$version-x86_64-linux.tar.gz
 for f in "$archive" "$proofs_archive" "rattle-mpe_${version}_amd64.deb" "rattle-mpe-proofs_${version}_amd64.deb"; do
   [ -s "$f" ] && [ -s "$f.sha256" ] || stop "run $run made no $f with its sha256"
 done
-grep -qF "tag=$tag sha256=$(sum "$archive") proofs_sha256=$(sum "$proofs_archive") ;;" install.sh ||
-  stop "install.sh doesn't name these two archives"
+# The compiler built at -O3 and its proof results: a run has all of their files or none.
+line="tag=$tag sha256=$(sum "$archive") proofs_sha256=$(sum "$proofs_archive")"
+fast_archive=rattle-mpe-fast-$version-x86_64-linux.tar.gz
+fast_proofs_archive=rattle-mpe-fast-proofs-$version-x86_64-linux.tar.gz
+if compgen -G 'rattle-mpe-fast*' > /dev/null; then
+  for f in "$fast_archive" "$fast_proofs_archive" "rattle-mpe-fast_${version}_amd64.deb" "rattle-mpe-fast-proofs_${version}_amd64.deb"; do
+    [ -s "$f" ] && [ -s "$f.sha256" ] || stop "run $run made no $f with its sha256"
+  done
+  line="$line fast_sha256=$(sum "$fast_archive") fast_proofs_sha256=$(sum "$fast_proofs_archive")"
+fi
+grep -qF "$line ;;" install.sh || stop "install.sh doesn't name these archives"
 [ "$(gh api "repos/$MPE/compare/main...$commit" --jq .ahead_by)" = 0 ] || stop "commit $commit isn't in main"
 debs=$(for f in *.deb; do sum "$f"; done | tr '\n' ' ')
 if [ -n "$apt" ]; then
