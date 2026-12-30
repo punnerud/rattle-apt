@@ -1,0 +1,60 @@
+# Runs the commands that Rattle MPE's README gives for Linux, in clean machines, against what is published.
+name: try-published
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 5 * * 1'
+permissions: {}
+jobs:
+  sh:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { image: 'ubuntu:22.04', get: 'apt-get update -q && apt-get install -yq curl ca-certificates' }
+          - { image: 'ubuntu:24.04', get: 'apt-get update -q && apt-get install -yq curl ca-certificates' }
+          - { image: 'debian:12', get: 'apt-get update -q && apt-get install -yq curl ca-certificates' }
+          - { image: 'fedora:latest', get: 'dnf install -yq curl tar gzip shadow-utils util-linux' }
+    runs-on: ubuntu-24.04
+    container: ${{ matrix.image }}
+    timeout-minutes: 30
+    steps:
+      - run: ${{ matrix.get }}
+      - name: Install without root, build and run a program
+        run: |
+          useradd -m someone
+          cat > /home/someone/try.sh <<'EOF'
+          set -eu
+          cd ~
+          curl -fsSL https://punnerud.github.io/rattle-mpe/install.sh | sh -s -- $1
+          export PATH="$HOME/.local/bin:$PATH"
+          echo 'fn main() -> u8 { println!("Hello from Rattle"); 0 }' > hello.rt
+          rattle-linux hello.rt -o hello
+          test "$(./hello)" = "Hello from Rattle"
+          echo "it runs ($1)"
+          EOF
+          su someone -c 'sh ~/try.sh --without-proofs'
+          su someone -c 'sh ~/try.sh'
+  deb:
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ['ubuntu:22.04', 'ubuntu:24.04', 'debian:12']
+    runs-on: ubuntu-24.04
+    container: ${{ matrix.image }}
+    timeout-minutes: 30
+    steps:
+      - name: Install the released package, build and run a program
+        run: |
+          apt-get update -q && apt-get install -yq curl ca-certificates
+          cd /tmp
+          tag=$(curl -fsSL https://punnerud.github.io/rattle-mpe/install.sh | sed -n 's/.*tag=\(linux-[0-9a-z-]*\) .*/\1/p' | tail -1)
+          v=$(echo "${tag#linux-}" | tr - .)
+          for f in rattle-mpe_${v}_amd64.deb rattle-mpe_${v}_amd64.deb.sha256; do
+            curl -fsSLO "https://github.com/punnerud/rattle-mpe/releases/download/$tag/$f"
+          done
+          sha256sum -c rattle-mpe_${v}_amd64.deb.sha256
+          apt-get install -yq --no-install-recommends ./rattle-mpe_${v}_amd64.deb
+          echo 'fn main() -> u8 { println!("Hello from Rattle"); 0 }' > hello.rt
+          rattle-linux hello.rt -o hello
+          test "$(./hello)" = "Hello from Rattle"
