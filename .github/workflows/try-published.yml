@@ -67,3 +67,30 @@ jobs:
           echo 'fn main() -> u8 { println!("Hello from Rattle"); 0 }' > hello.rt
           rattle-linux hello.rt -o hello
           test "$(./hello)" = "Hello from Rattle"
+  # The commands for apt as the README has them.
+  apt:
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ['ubuntu:22.04', 'ubuntu:24.04', 'debian:12']
+    runs-on: ubuntu-24.04
+    container: ${{ matrix.image }}
+    timeout-minutes: 30
+    steps:
+      - run: apt-get update -q && apt-get install -yq curl ca-certificates sudo
+      - name: Install from the apt repository, build, prove and run a program, and remove it again
+        run: |
+          sudo install -d /etc/apt/keyrings
+          curl -fsSL https://punnerud.github.io/rattle-apt/key.asc | sudo tee /etc/apt/keyrings/rattle-mpe.asc > /dev/null
+          echo "deb [arch=amd64 signed-by=/etc/apt/keyrings/rattle-mpe.asc] https://punnerud.github.io/rattle-apt stable main" | sudo tee /etc/apt/sources.list.d/rattle-mpe.list
+          sudo apt update && sudo apt install -y rattle-mpe
+          cd /tmp
+          echo 'fn main() -> u8 { println!("Hello from Rattle"); 0 }' > hello.rt
+          rattle-linux hello.rt -o hello
+          test "$(./hello)" = "Hello from Rattle"
+          printf '%s\n' '#[unconfined]' 'fn main() -> u8 { println!("Hello, world!"); 0 }' > proved.rt
+          rattle-linux proved.rt --prove -o proved
+          test "$(./proved)" = "Hello, world!"
+          sudo apt remove -y rattle-mpe
+          if command -v rattle-linux; then echo "::error::rattle-linux is still there"; exit 1; fi
+          echo "apt: it installs, builds, proves and goes away"
