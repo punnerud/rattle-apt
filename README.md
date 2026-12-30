@@ -11,6 +11,10 @@ echo "deb [arch=amd64 signed-by=/etc/apt/keyrings/rattle-mpe.asc] https://punner
 sudo apt update && sudo apt install rattle-mpe
 ```
 
+That brings two packages: `rattle-mpe` (about 0.3 GB on disk) and `rattle-mpe-proofs` (about 3 GB), the finished proofs of the
+standard library. With `--no-install-recommends` you get only the first. Everything works without the second, but the first proof
+on your machine then also proves the library, which takes most of an hour.
+
 The key signs this repository only. Rattle MPE is experimental and isn't meant for production.
 
 ## How a package gets here
