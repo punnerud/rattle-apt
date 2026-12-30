@@ -26,12 +26,12 @@ jobs:
           cat > /home/someone/try.sh <<'EOF'
           set -eu
           cd ~
-          curl -fsSL https://punnerud.github.io/rattle-mpe/install.sh | sh -s -- $1
+          curl -fsSL https://punnerud.github.io/rattle-mpe/install.sh | sh -s -- ${1:-}
           export PATH="$HOME/.local/bin:$PATH"
           echo 'fn main() -> u8 { println!("Hello from Rattle"); 0 }' > hello.rt
           rattle-linux hello.rt -o hello
           test "$(./hello)" = "Hello from Rattle"
-          echo "it runs ($1)"
+          echo "it runs (${1:-with the proofs})"
           EOF
           su someone -c 'sh ~/try.sh --without-proofs'
           su someone -c 'sh ~/try.sh'
