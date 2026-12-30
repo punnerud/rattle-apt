@@ -14,7 +14,7 @@ jobs:
           - { image: 'ubuntu:22.04', get: 'apt-get update -q && apt-get install -yq curl ca-certificates' }
           - { image: 'ubuntu:24.04', get: 'apt-get update -q && apt-get install -yq curl ca-certificates' }
           - { image: 'debian:12', get: 'apt-get update -q && apt-get install -yq curl ca-certificates' }
-          - { image: 'fedora:latest', get: 'dnf install -yq curl tar gzip shadow-utils util-linux' }
+          - { image: 'fedora:latest', get: 'dnf install -yq curl tar gzip shadow-utils util-linux perl gawk' }
     runs-on: ubuntu-24.04
     container: ${{ matrix.image }}
     timeout-minutes: 30
@@ -32,6 +32,15 @@ jobs:
           rattle-linux hello.rt -o hello
           test "$(./hello)" = "Hello from Rattle"
           echo "it runs (${1:-with the proofs})"
+          # LINUX.md's proved hello, as it stands there; only with the proofs, which make it about a minute's work
+          if [ -z "${1:-}" ]; then
+            printf '%s\n' '#[unconfined]' 'fn main() -> u8 { println!("Hello, world!"); 0 }' > hello.rt
+            rattle-linux hello.rt --prove -o hello > prove.log 2>&1 || { cat prove.log; exit 1; }
+            cat prove.log
+            grep -F "std: proved already, by the package's build" prove.log
+            test "$(./hello)" = "Hello, world!"
+            echo "it proves"
+          fi
           EOF
           su someone -c 'sh ~/try.sh --without-proofs'
           su someone -c 'sh ~/try.sh'
